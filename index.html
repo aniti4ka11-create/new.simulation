@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quantum Motion Lab</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Inter,system-ui,sans-serif;
+}
+
+body{
+    overflow:hidden;
+    background:#030712;
+    color:white;
+}
+
+canvas{
+    display:block;
+}
+
+#scene{
+    position:fixed;
+    inset:0;
+}
+
+#loading{
+    position:fixed;
+    inset:0;
+    z-index:99999;
+    background:
+        radial-gradient(circle at center,#0f172a,#020617);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:24px;
+}
+
+.loader{
+    width:140px;
+    height:140px;
+    border-radius:50%;
+    border:5px solid rgba(255,255,255,.08);
+    border-top:5px solid #60a5fa;
+    animation:spin 1s linear infinite;
+    box-shadow:
+        0 0 40px rgba(96,165,250,.4),
+        inset 0 0 30px rgba(255,255,255,.05);
+}
+
+@keyframes spin{
+    to{
+        transform:rotate(360deg);
+    }
+}
+
+#loading h1{
+    font-size:40px;
+    letter-spacing:4px;
+    font-weight:800;
+}
+
+#loading p{
+    opacity:.7;
+}
+
+#hud{
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+}
+
+.panel{
+    position:absolute;
+    background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.08);
+    backdrop-filter:blur(20px);
+    border-radius:24px;
+    box-shadow:
+        0 0 40px rgba(59,130,246,.15),
+        inset 0 0 20px rgba(255,255,255,.03);
+    padding:20px;
+    pointer-events:auto;
+}
+
+.left{
+    top:20px;
+    left:20px;
+    width:320px;
+}
+
+.right{
+    top:20px;
+    right:20px;
+    width:340px;
+}
+
+.bottom-left{
+    bottom:20px;
+    left:20px;
+    width:360px;
+    height:220px;
+    overflow:auto;
+}
+
+.bottom-right{
+    bottom:20px;
+    right:20px;
+    width:360px;
+    height:220px;
+    overflow:auto;
+}
+
+h2{
+    margin-bottom:16px;
+    font-size:18px;
+    letter-spacing:1px;
+}
+
+button{
+    width:100%;
+    padding:14px;
+    border:none;
+    border-radius:16px;
+    margin-top:10px;
+    background:
+        linear-gradient(135deg,#2563eb,#60a5fa);
+    color:white;
+    font-weight:700;
+    cursor:pointer;
+    transition:.3s;
+}
+
+button:hover{
+    transform:translateY(-2px) scale(1.02);
+    box-shadow:0 10px 30px rgba(59,130,246,.4);
+}
+
+label{
+    display:block;
+    margin-top:18px;
+    margin-bottom:8px;
+    opacity:.8;
+}
+
+input[type=range]{
+    width:100%;
+}
+
+.stat{
+    display:flex;
+    justify-content:space-between;
+    margin:12px 0;
+}
+
+#fps{
+    position:fixed;
+    left:50%;
+    bottom:12px;
+    transform:translateX(-50%);
+    padding:10px 20px;
+    border-radius:999px;
+    background:rgba(255,255,255,.06);
+    backdrop-filter:blur(12px);
+    border:1px solid rgba(255,255,255,.08);
+}
+
+#assistant{
+    line-height:1.7;
+    opacity:.85;
+}
+
+#events div{
+    padding:8px;
+    border-bottom:1px solid rgba(255,255,255,.06);
+}
+
+#chart{
+    width:100%;
+    height:120px;
+    margin-top:10px;
+    border-radius:12px;
+    background:rgba(255,255,255,.03);
+}
+
+#minimap{
+    position:fixed;
+    top:50%;
+    left:50%;
+    width:180px;
+    height:180px;
+    transform:translate(-50%,-50%);
+    border-radius:50%;
+    border:1px solid rgba(255,255,255,.08);
+    backdrop-filter:blur(10px);
+    pointer-events:none;
+    opacity:.08;
+}
+
+@media(max-width:900px){
+
+    .left,.right{
+        width:280px;
+        transform:scale(.9);
+        transform-origin:top;
+    }
+
+    .bottom-left,.bottom-right{
+        display:none;
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="loading">
+    <div class="loader"></div>
+    <h1>QUANTUM MOTION LAB</h1>
+    <p>INITIALIZING PHYSICS CORE...</p>
+</div>
+
+<canvas id="scene"></canvas>
+
+<div id="minimap"></div>
+
+<div id="hud">
+
+    <div class="panel left">
+
+        <h2>CONTROL PANEL</h2>
+
+        <button id="startBtn">START SIMULATION</button>
+        <button id="pauseBtn">PAUSE</button>
+        <button id="slowBtn">SLOW MOTION</button>
+        <button id="photoBtn">PHOTO MODE</button>
+
+        <label>Time Scale</label>
+        <input type="range" id="timeScale" min="0.1" max="4" step="0.1" value="1">
+
+        <label>Gravity</label>
+        <input type="range" id="gravity" min="0" max="20" step="0.1" value="9.81">
+
+        <label>Drag</label>
+        <input type="range" id="drag" min="0" max="2" step="0.01" value="0.12">
+
+        <label>Energy Output</label>
+        <input type="range" id="power" min="1" max="100" step="1" value="25">
+
+    </div>
+
+    <div class="panel right">
+
+        <h2>LIVE TELEMETRY</h2>
+
+        <div class="stat">
+            <span>Velocity</span>
+            <span id="velocity">0</span>
+        </div>
+
+        <div class="stat">
+            <span>Acceleration</span>
+            <span id="acceleration">0</span>
+        </div>
+
+        <div class="stat">
+            <span>Temperature</span>
+            <span id="temperature">0</span>
+        </div>
+
+        <div class="stat">
+            <span>Energy</span>
+            <span id="energy">0</span>
+        </div>
+
+        <div class="stat">
+            <span>Efficiency</span>
+            <span id="efficiency">0</span>
+        </div>
+
+        <canvas id="chart"></canvas>
+
+    </div>
+
+    <div class="panel bottom-left">
+
+        <h2>AI ASSISTANT</h2>
+
+        <div id="assistant">
+            System online.<br>
+            Physics engine stabilized.<br>
+            Adaptive telemetry enabled.<br>
+            Waiting for simulation events...
+        </div>
+
+    </div>
+
+    <div class="panel bottom-right">
+
+        <h2>EVENT LOG</h2>
+
+        <div id="events"></div>
+
+    </div>
+
+</div>
+
+<div id="fps">FPS: 0</div>
+
+<script type="module">
+
+import * as THREE from 'https://unpkg.com/three@0.165.0/build/three.module.js';
+
+class PhysicsObject{
+
+    constructor(mesh){
+
+        this.mesh=mesh;
+
+        this.mass=5;
+
+        this.velocity=new THREE.Vector3();
+        this.acceleration=new THREE.Vector3();
+
+        this.drag=0.12;
+
+        this.temperature=20;
+        this.energy=0;
+
+        this.trail=[];
+    }
+
+    applyForce(force){
+
+        const f=force.clone().divideScalar(this.mass);
+
+        this.acceleration.add(f);
+    }
+
+    update(dt){
+
+        this.velocity.add(
+            this.acceleration.clone().multiplyScalar(dt)
+        );
+
+        this.velocity.multiplyScalar(
+            1-this.drag*dt
+        );
+
+        this.mesh.position.add(
+            this.velocity.clone().multiplyScalar(dt)
+        );
+
+        this.energy=
+            .5*this.mass*this.velocity.lengthSq();
+
+        this.temperature+=
+            this.velocity.length()*.03;
+
+        this.acceleration.set(0,0,0);
+    }
+}
+
+class Simulation{
+
+    constructor(){
+
+        this.scene=new THREE.Scene();
+
+        this.scene.fog=
+            new THREE.Fog(0x020617,30,180);
+
+        this.camera=new THREE.PerspectiveCamera(
+            70,
+            innerWidth/innerHeight,
+            .1,
+            2000
+        );
+
+        this.camera.position.set(0,8,20);
+
+        this.renderer=new THREE.WebGLRenderer({
+            canvas:document.getElementById('scene'),
+            antialias:true
+        });
+
+        this.renderer.setSize(innerWidth,innerHeight);
+
+        this.renderer.setPixelRatio(devicePixelRatio);
+
+        this.clock=new THREE.Clock();
+
+        this.timeScale=1;
+
+        this.gravity=9.81;
+
+        this.power=25;
+
+        this.setupLights();
+        this.setupEnvironment();
+        this.setupObject();
+        this.setupParticles();
+        this.setupAudio();
+        this.setupUI();
+
+        this.history=[];
+
+        this.frames=0;
+        this.lastFPS=0;
+
+        this.animate();
+
+        setTimeout(()=>{
+            document.getElementById('loading').style.opacity=0;
+
+            setTimeout(()=>{
+                document.getElementById('loading').remove();
+            },800);
+
+        },2500);
+    }
+
+    setupLights(){
+
+        const ambient=
+            new THREE.AmbientLight(0x4477ff,.4);
+
+        this.scene.add(ambient);
+
+        const main=
+            new THREE.PointLight(0x66aaff,120,200);
+
+        main.position.set(0,30,20);
+
+        this.scene.add(main);
+
+        const neon=
+            new THREE.PointLight(0xff00aa,40,100);
+
+        neon.position.set(-20,10,-10);
+
+        this.scene.add(neon);
+    }
+
+    setupEnvironment(){
+
+        const grid=
+            new THREE.GridHelper(
+                300,
+                150,
+                0x3b82f6,
+                0x111827
+            );
+
+        this.scene.add(grid);
+
+        const stars=new THREE.BufferGeometry();
+
+        const vertices=[];
+
+        for(let i=0;i<5000;i++){
+
+            vertices.push(
+                (Math.random()-.5)*800,
+                Math.random()*400,
+                (Math.random()-.5)*800
+            );
+        }
+
+        stars.setAttribute(
+            'position',
+            new THREE.Float32BufferAttribute(vertices,3)
+        );
+
+        const material=
+            new THREE.PointsMaterial({
+                color:0x88bbff,
+                size:.8,
+                transparent:true,
+                opacity:.8
+            });
+
+        const points=
+            new THREE.Points(stars,material);
+
+        this.scene.add(points);
+
+        this.starField=points;
+    }
+
+    setupObject(){
+
+        const geometry=
+            new THREE.IcosahedronGeometry(2,4);
+
+        const material=
+            new THREE.MeshPhysicalMaterial({
+
+                color:0x60a5fa,
+                emissive:0x2563eb,
+
+                emissiveIntensity:2,
+
+                metalness:1,
+                roughness:.15,
+
+                transmission:.25,
+
+                clearcoat:1,
+
+                ior:1.5
+            });
+
+        const mesh=
+            new THREE.Mesh(geometry,material);
+
+        this.scene.add(mesh);
+
+        this.object=
+            new PhysicsObject(mesh);
+    }
+
+    setupParticles(){
+
+        const geo=
+            new THREE.BufferGeometry();
+
+        const verts=[];
+
+        for(let i=0;i<2000;i++){
+
+            verts.push(
+                (Math.random()-.5)*100,
+                Math.random()*60,
+                (Math.random()-.5)*100
+            );
+        }
+
+        geo.setAttribute(
+            'position',
+            new THREE.Float32BufferAttribute(verts,3)
+        );
+
+        const mat=
+            new THREE.PointsMaterial({
+
+                color:0x60a5fa,
+
+                size:.1,
+
+                transparent:true,
+
+                opacity:.7
+            });
+
+        this.particles=
+            new THREE.Points(geo,mat);
+
+        this.scene.add(this.particles);
+    }
+
+    setupAudio(){
+
+        this.audio=
+            new AudioContext();
+
+        this.osc=
+            this.audio.createOscillator();
+
+        this.gain=
+            this.audio.createGain();
+
+        this.filter=
+            this.audio.createBiquadFilter();
+
+        this.filter.type='lowpass';
+
+        this.osc.type='sawtooth';
+
+        this.osc.connect(this.filter);
+
+        this.filter.connect(this.gain);
+
+        this.gain.connect(this.audio.destination);
+
+        this.gain.gain.value=.015;
+
+        this.osc.start();
+    }
+
+    setupUI(){
+
+        document.getElementById('startBtn').onclick=()=>{
+
+            this.timeScale=1;
+
+            this.log('Simulation started');
+        };
+
+        document.getElementById('pauseBtn').onclick=()=>{
+
+            this.timeScale=0;
+
+            this.log('Simulation paused');
+        };
+
+        document.getElementById('slowBtn').onclick=()=>{
+
+            this.timeScale=.2;
+
+            this.log('Slow motion enabled');
+        };
+
+        document.getElementById('photoBtn').onclick=()=>{
+
+            document.body.style.cursor='none';
+
+            this.log('Photo mode enabled');
+        };
+
+        document.getElementById('timeScale').oninput=e=>{
+
+            this.timeScale=parseFloat(e.target.value);
+        };
+
+        document.getElementById('gravity').oninput=e=>{
+
+            this.gravity=parseFloat(e.target.value);
+        };
+
+        document.getElementById('drag').oninput=e=>{
+
+            this.object.drag=parseFloat(e.target.value);
+        };
+
+        document.getElementById('power').oninput=e=>{
+
+            this.power=parseFloat(e.target.value);
+        };
+
+        addEventListener('resize',()=>{
+
+            this.camera.aspect=
+                innerWidth/innerHeight;
+
+            this.camera.updateProjectionMatrix();
+
+            this.renderer.setSize(
+                innerWidth,
+                innerHeight
+            );
+        });
+    }
+
+    log(text){
+
+        const div=
+            document.createElement('div');
+
+        div.innerText=
+            '['+
+            new Date().toLocaleTimeString()+
+            '] '+text;
+
+        document
+            .getElementById('events')
+            .prepend(div);
+    }
+
+    drawChart(){
+
+        const canvas=
+            document.getElementById('chart');
+
+        const ctx=
+            canvas.getContext('2d');
+
+        canvas.width=300;
+        canvas.height=120;
+
+        ctx.clearRect(0,0,300,120);
+
+        ctx.beginPath();
+
+        ctx.strokeStyle='#60a5fa';
+
+        ctx.lineWidth=2;
+
+        this.history.forEach((v,i)=>{
+
+            const x=i*5;
+
+            const y=120-v;
+
+            if(i===0){
+
+                ctx.moveTo(x,y);
+
+            }else{
+
+                ctx.lineTo(x,y);
+            }
+        });
+
+        ctx.stroke();
+    }
+
+    updateTelemetry(){
+
+        const speed=
+            this.object.velocity.length();
+
+        document.getElementById('velocity').innerText=
+            speed.toFixed(2);
+
+        document.getElementById('acceleration').innerText=
+            this.object.acceleration.length().toFixed(2);
+
+        document.getElementById('temperature').innerText=
+            this.object.temperature.toFixed(1)+'°';
+
+        document.getElementById('energy').innerText=
+            this.object.energy.toFixed(1);
+
+        document.getElementById('efficiency').innerText=
+            (100-this.object.drag*40).toFixed(1)+'%';
+
+        this.history.push(speed*4);
+
+        if(this.history.length>60){
+
+            this.history.shift();
+        }
+
+        this.drawChart();
+    }
+
+    animate(){
+
+        requestAnimationFrame(
+            ()=>this.animate()
+        );
+
+        const dt=
+            this.clock.getDelta()
+            *this.timeScale;
+
+        this.frames++;
+
+        if(performance.now()-this.lastFPS>1000){
+
+            document.getElementById('fps').innerText=
+                'FPS: '+this.frames;
+
+            this.frames=0;
+
+            this.lastFPS=performance.now();
+        }
+
+        const gravityForce=
+            new THREE.Vector3(
+                0,
+                -this.gravity*this.object.mass,
+                0
+            );
+
+        this.object.applyForce(gravityForce);
+
+        const force=
+            new THREE.Vector3(
+
+                Math.sin(performance.now()*.001)
+                *this.power,
+
+                0,
+
+                Math.cos(performance.now()*.001)
+                *this.power
+            );
+
+        this.object.applyForce(force);
+
+        this.object.update(dt);
+
+        if(this.object.mesh.position.y<-12){
+
+            this.object.mesh.position.y=18;
+
+            this.object.velocity.y*=-.7;
+
+            this.log('Collision detected');
+
+            this.gain.gain.value=.08;
+
+            setTimeout(()=>{
+
+                this.gain.gain.value=.015;
+
+            },120);
+        }
+
+        const speed=
+            this.object.velocity.length();
+
+        this.object.mesh.rotation.x+=
+            .01+speed*.003;
+
+        this.object.mesh.rotation.y+=
+            .02+speed*.003;
+
+        this.object.mesh.material.emissiveIntensity=
+            2+speed*.04;
+
+        this.osc.frequency.value=
+            50+speed*20;
+
+        this.filter.frequency.value=
+            400+speed*40;
+
+        this.camera.position.x=
+            Math.sin(performance.now()*.00025)*18;
+
+        this.camera.position.z=
+            Math.cos(performance.now()*.00025)*22;
+
+        this.camera.lookAt(
+            this.object.mesh.position
+        );
+
+        this.starField.rotation.y+=.0002;
+
+        this.particles.rotation.y+=.0005;
+
+        this.updateTelemetry();
+
+        this.renderer.render(
+            this.scene,
+            this.camera
+        );
+    }
+}
+
+new Simulation();
+
+</script>
+
+</body>
+</html>
